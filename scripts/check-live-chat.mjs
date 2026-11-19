@@ -12,6 +12,12 @@
 // deletes itself, even if the check failed halfway or was stopped (scripts/lib/throwaway-accounts.mjs,
 // which also deletes any an earlier run left behind).
 //
+// Then, signed in as the same account but not from the app: the deadlines function (readDeadlines)
+// must refuse a call with no App Check token, which is what App Check is for (agent1.md A16, for the
+// group's Log 3). No link is sent, so nothing can be fetched whichever way it goes: a refusal as
+// unauthenticated means App Check stopped it; a complaint about the link means the call got through,
+// which would be a real hole, and the check says to stop and tell Thomas.
+//
 // About three Gemini requests (the first message, then the message and a search), counted in the
 // scripts' daily budget. App Check: the debug token stands in for
 // reCAPTCHA, which doesn't score headless Chrome as a person; it's set before the site's own code runs
@@ -26,6 +32,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { initializeApp } from 'firebase/app';
+import { getAuth, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { ERROR_MESSAGE, UNAVAILABLE_MESSAGE } from '#lib/checkin/chat-turns.js';
 import { BUDGET_FILE, budgetFrom, countRequest, requestsOn, today } from './lib/gemini-rest.mjs';
 import { openChrome, sleep } from './lib/emulator-app.mjs';
@@ -139,6 +146,20 @@ try {
   for (let i = 0; i < statuses.length; i++) countRequest(budgetFile, today());
   const geminiErrors = errors.filter((error) => /AI:|generateContent|Gemini/.test(error));
   report('No Gemini errors in the page', geminiErrors.length === 0, geminiErrors.join(' | ').slice(0, 400));
+
+  // A signed-in call that isn't from the app: a real sign-in token, but no App Check token, and no link.
+  const auth = getAuth(client);
+  const { user } = await signInWithEmailAndPassword(auth, account.email, account.password);
+  const called = await fetch(`https://europe-west2-${PROJECT}.cloudfunctions.net/readDeadlines`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${await user.getIdToken()}` },
+    body: JSON.stringify({ data: {} }),
+    signal: AbortSignal.timeout(20_000)
+  }).then(async (response) => ({ status: response.status, body: await response.text() }), (err) => ({ status: 0, body: String(err?.name ?? err) }));
+  await signOut(auth);
+  const refused = called.status === 401 && /UNAUTHENTICATED/.test(called.body);
+  report('Signed in, but not from the app: the deadlines function refuses a call with no App Check token, as unauthenticated',
+    refused, refused ? 'HTTP 401 UNAUTHENTICATED' : `HTTP ${called.status}: ${called.body.slice(0, 160)}${called.status === 400 ? ' - THE CALL GOT THROUGH WITHOUT APP CHECK: stop and tell Thomas' : ''}`);
 } finally {
   await cleanUp();
 }
