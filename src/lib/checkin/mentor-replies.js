@@ -70,19 +70,19 @@ const ABOUT_SAVING = [
 
 /**
  * Questions about the questions themselves, answered there and then, with or without a question mark
- * ("how many questions are there", "what is a mentor"; agent1.md A15). Each starts the message, so a
- * real answer that starts the same way ("How about a bit of both", "What I enjoy most is football")
- * isn't one.
+ * ("how many questions are there", "what is a mentor"; agent1.md A15). Only when that's the whole
+ * message (A16): "do i have to go to every lecture" and "why is it so hard to meet people" are their
+ * own questions, or answers, not these, so they go to the card that asks (Keep it as my answer).
  * @typedef {'how-many' | 'what-next' | 'optional' | 'mentor' | 'why' | 'repeat'} Faq
  * @type {{ topic: Faq, pattern: RegExp }[]}
  */
 const FAQ = [
-  { topic: 'how-many', pattern: /^(how many (questions|more|are (there|left))|how long (will|does|is|'s|would) (this|it|that)|how much (more|longer)|how many (have i|do i|left))/ },
-  { topic: 'what-next', pattern: /^(what happens (next|after|then|now|after this)|what('s| is) next|what comes next|then what)/ },
-  { topic: 'optional', pattern: /^(do i (have|need) to( (answer|do|reply))?|is (this|it|that) (compulsory|mandatory|required|optional)|are (these|they|the questions) (compulsory|mandatory|required|optional)|must i|can i skip)/ },
-  { topic: 'mentor', pattern: /^(what('s| is) a mentor|what (do|does) (a )?mentors? do|who (are|is|will be) (the |my )?mentors?|what('s| is) (the |a )?mentor for)/ },
-  { topic: 'why', pattern: /^(what do you mean|what does (that|this|it) mean|why (do|does|are|is|would|should) (you|it|this|that|i)|why (these|this) questions?|what('s| is) (this|that|it) for)/ },
-  { topic: 'repeat', pattern: /^((can|could|would) you )?(repeat|say) (that|it|the question)( again)?|^what was the question|^(sorry|pardon)[,.!?]*( what)?[.!?]*$/ }
+  { topic: 'how-many', pattern: /^(how many (questions|more( questions)?)( are (there|left)| is (it|that)| left| to go| do i (have|get))?|how long (will|does|is|would) (this|it|that)( take| be| last)?|how much (more|longer)( is there| to go)?)$/ },
+  { topic: 'what-next', pattern: /^(what happens (next|after|then|now|after (this|that|these|them))|what('s| is) next|what comes next|(and )?then what)$/ },
+  { topic: 'optional', pattern: /^(do i (have|need) to( (answer|do|reply)( (this|these|them|it|all( of)? (them|these)|the questions|every question))?)?|is (this|it|that) (compulsory|mandatory|required|optional)|are (these|they|the questions) (compulsory|mandatory|required|optional)|must i( answer( (this|these|them|it))?)?|can i skip( (this|it|this one|one|a question|the question))?)$/ },
+  { topic: 'mentor', pattern: /^(what('s| is) a mentor|what (do|does) (a )?mentors? do|who (are|is|will be) (the |my )?mentors?|what('s| is) (the |a )?mentor for)$/ },
+  { topic: 'why', pattern: /^(what do you mean|what does (that|this|it) mean|why (do|does|would) (you|it) (need|want)( (this|that|it|these|them|to know))?|why (are|do) you (ask|asking)( (this|that|me|these))?|why (these|this|the) questions?|what('s| is) (this|that|it) for)$/ },
+  { topic: 'repeat', pattern: /^(((can|could|would) you )?(repeat|say) (that|it|the question)( again)?|what was the question|sorry|pardon|pardon me)$/ }
 ];
 
 /**
@@ -132,7 +132,8 @@ export function understandReply(text) {
  * @returns {Faq | null}
  */
 export function faqTopic(text) {
-  const said = tidy(text).replace(/[?!.]+$/, '');
+  // "Sorry, how many questions are there please?" is the same question.
+  const said = tidy(text).replace(/[?!.]+$/, '').replace(/^(sorry|ok|okay|um|erm|so|wait)[, ]+/, '').replace(/[ ,]+please$/, '').trim();
   return FAQ.find((faq) => faq.pattern.test(said))?.topic ?? null;
 }
 
@@ -146,16 +147,23 @@ const CARD_WORDS = {
 };
 /** Each card's own words: its button, and what people say for it. "Carry on" is a no to stopping or starting again, but could be either to "Is that your answer?" */
 const CARD_OWN = {
-  stop: { yes: ['stop the questions', 'stop now', 'stop it', 'stop please', 'stop'], no: ["let's carry on", 'carry on', 'keep going', 'keep asking', 'continue'], unsure: [] },
-  restart: { yes: ['start from the beginning', 'start again', 'start over', 'restart'], no: ["let's carry on", 'carry on', 'keep going', 'continue'], unsure: [] },
-  answer: { yes: ['keep it as my answer', "that's my answer", "it's my answer", 'keep it', 'keep that', 'it is'], no: ['let me answer again', 'answer again', 'not my answer', "it's not", 'it is not'], unsure: ['carry on', 'keep going'] }
+  stop: { yes: ['stop the questions', 'stop now', 'stop it', 'stop please', 'stop'], no: ["let's carry on", 'carry on', 'keep going', 'keep asking', 'continue', "i'm good", 'im good', "i'm fine", 'im fine', 'all good'], unsure: [] },
+  restart: { yes: ['start from the beginning', 'start again', 'start over', 'restart'], no: ["let's carry on", 'carry on', 'keep going', 'continue', "i'm good", 'im good', "i'm fine", 'im fine', 'all good'], unsure: [] },
+  answer: {
+    yes: ['keep it as my answer', 'that is my answer', "that's my answer", 'it is my answer', "it's my answer", 'my answer', 'keep it', 'keep that', 'it is', 'that is it', "that's it"],
+    no: ['let me answer again', 'answer again', 'not my answer', "it's not", 'it is not', 'its not', "it's a question", 'its a question', 'it was a question', 'a question', 'i was asking', "i'm asking", 'im asking', 'just asking'],
+    unsure: ['carry on', 'keep going']
+  }
 };
+/** Words a reply to a yes-or-no card starts with: one that goes on in other words could still be a reply, so the card stays (A16). */
+const OPENS_WITH_YES_OR_NO = /^(yes|yeah|yea|yep|yup|ya|aye|sure|no|nope|nah|naw)\b/;
 
 /**
  * A typed reply to one of the cards that ask first (agent1.md A15): "yes please" and "yeah go on" are
- * a yes, "nah" and "no carry on" a no, however worded, and never kept as an answer. Unsure when it could
- * be either ("ok", or yes and no together), so the card stays and asks again; null when it isn't a reply
- * to the card at all ("A long walk on Sunday"), which is then understood as usual.
+ * a yes, "nah" and "no carry on" a no, however worded, and never kept as an answer; "yes that is my
+ * answer" and "no its a question" too (A16). Unsure when it could be either ("ok", yes and no together,
+ * or yes or no followed by other words, "yes I love football"), so the card stays and asks again; null
+ * when it isn't a reply to the card at all ("A long walk on Sunday"), which is then understood as usual.
  * @param {string} text
  * @param {'answer' | 'stop' | 'restart'} card
  * @returns {'yes' | 'no' | 'unsure' | null}
@@ -170,10 +178,13 @@ export function cardReply(text, card) {
     ...CARD_WORDS.yes.map((phrase) => /** @type {[string, string]} */ ([phrase, 'yes'])), ...CARD_WORDS.no.map((phrase) => /** @type {[string, string]} */ ([phrase, 'no'])),
     ...CARD_WORDS.unsure.map((phrase) => /** @type {[string, string]} */ ([phrase, 'unsure'])), ...CARD_WORDS.filler.map((phrase) => /** @type {[string, string]} */ ([phrase, 'filler']))
   ].sort((a, b) => b[0].length - a[0].length);
+  const opensWithYesOrNo = OPENS_WITH_YES_OR_NO.test(rest);
   const found = new Set();
   while (rest) {
     const match = phrases.find(([phrase]) => rest === phrase || rest.startsWith(`${phrase} `));
-    if (!match) return null;
+    // Words that aren't a reply to the card: no reply at all ("A long walk on Sunday"), unless it
+    // opened with yes or no ("yes I love football"), which could be either, so the card stays.
+    if (!match) return opensWithYesOrNo ? 'unsure' : null;
     found.add(match[1]);
     rest = rest.slice(match[0].length).trim();
   }

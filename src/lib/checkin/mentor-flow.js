@@ -84,15 +84,16 @@ const RESTART_OR_CARRY_ON = [{ id: 'restart', label: 'Start again' }, { id: 'car
 export const YES_OR_NO = 'Sorry, was that a yes or a no?';
 /**
  * Answers to questions about the questions, asked while answering them (agent1.md A15); then the same
- * question again. "repeat" needs no words: the question comes again.
+ * question again. "repeat" needs no words: the question comes again. None opens with words that would
+ * answer a different question ("No, it's up to you" did: A16).
  * @type {Record<import('#lib/checkin/mentor-replies.js').Faq, string>}
  */
 export const FAQ_ANSWERS = {
   'how-many': 'There are six questions, then how often you’d like to meet and when you’re usually free, and then you can check your answers.',
   'what-next': 'After the six questions, I’ll ask how often you’d like to meet and when you’re usually free, then show you your answers to check. Nothing’s saved until you choose Find my mentor.',
-  optional: 'No, it’s up to you. Answer in as few words as you like, or type stop to stop: nothing’s saved until you choose Find my mentor.',
-  mentor: 'A second- or third-year student who can show you the ropes. Your answers help find one who shares your interests and the way you like to do things.',
-  why: 'It helps find a mentor who shares your interests and the way you like to do things. Answer in your own words, as much or as little as you like.',
+  optional: 'Answering these is up to you: as few words as you like, or type stop to stop. Nothing’s saved until you choose Find my mentor.',
+  mentor: 'A mentor is a second- or third-year student who can show you the ropes. Your answers help find one who shares your interests and the way you like to do things.',
+  why: 'These questions help find a mentor who shares your interests and the way you like to do things. Answer in your own words, as much or as little as you like.',
   repeat: ''
 };
 

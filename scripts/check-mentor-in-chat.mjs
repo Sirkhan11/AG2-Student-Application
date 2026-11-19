@@ -18,7 +18,9 @@
 //   real answers that mention stopping, going back or starting again stay answers, and only the plain
 //   instruction stops or starts again at once: in other words, it asks first (A14); a typed yes or
 //   no to those cards, however worded, is taken as that, and questions about the questions with no
-//   question mark are answered there and then, while real answers that look like them are kept (A15).
+//   question mark are answered there and then, while real answers that look like them are kept (A15);
+//   only when the whole message is that question, and no stock answer opens with "No"; yes or no then
+//   more words keeps the card up (A16).
 // - A message that suggests they may be at risk (safety.js), at any point in the questions: the support
 //   message, the questions stop with nothing saved, and it's never kept or sent (agent1.md A13); the
 //   chat page checks every message first, and the finder refuses too.
@@ -360,13 +362,63 @@ const checks = [
       assert.equal(asking(t), `Question 2 of 6: ${questions[1]}`, `${answer}: kept`);
     }
   }],
+  // ---------- The stock answers only for the whole question, and yes or no then more (agent1.md A16) ----------
+  ['A16’s table: messages that only start like a question about the questions never get a stock answer: their own questions go to Keep it as my answer, and real answers are kept', async () => {
+    /** Types it as the reply to question n (the ones before answered), and returns what came back. @param {number} n @param {string} words */
+    const at = async (n, words) => {
+      const t = flowWith();
+      t.flow.start();
+      await tick();
+      for (const reply of ANSWERS.slice(0, n - 1)) t.flow.reply(reply);
+      const from = t.posts.length;
+      t.flow.reply(words);
+      return { t, said: t.posts.slice(from).map((post) => post.text) };
+    };
+    const stock = Object.values(FAQ_ANSWERS).filter(Boolean);
+    for (const [n, words] of /** @type {[number, string][]} */ ([[1, 'do i need to buy the textbooks'], [1, 'do i have to go to every lecture'], [5, 'do i have to live in halls to fit in'],
+      [1, 'why is it so hard to meet people'], [5, 'why does it feel like everyone already has friends'], [1, 'how long does it take to settle in'], [5, 'what happens after uni, getting a job']])) {
+      const { t, said } = await at(n, words);
+      assert.ok(!said.some((text) => stock.includes(text)), `"${words}": no stock answer`);
+      assert.deepEqual(said, [`Is that your answer to question ${n}? I can answer other questions once we’ve finished these.`], `"${words}": asked whether it’s their answer`);
+      t.flow.choose('keep');
+      assert.equal(asking(t), `Question ${n + 1} of 6: ${questions[n]}`, `"${words}": Keep it as my answer keeps it`);
+    }
+    for (const [n, words] of /** @type {[number, string][]} */ ([[1, 'how much more work there is than at college'], [6, 'say it straight, no fluff'], [4, 'repeat it until it sticks']])) {
+      const { said } = await at(n, words);
+      assert.ok(!said.some((text) => stock.includes(text)), `"${words}": no stock answer`);
+      assert.equal(said[0], n === 6 ? 'How often would you like to meet?' : `Question ${n + 1} of 6: ${questions[n]}`, `"${words}": kept as the answer to question ${n}`);
+    }
+    for (const text of stock) assert.doesNotMatch(text, /^(no|yes)\b/i, `a stock answer opens with words that answer a different question: ${text}`);
+  }],
+  ['A16: a reply to a card that starts with yes or no and goes on: "yes that is my answer" keeps it, "no its a question" asks again, and "yes I love football" keeps the card up', async () => {
+    const card = async () => {
+      const t = flowWith();
+      t.flow.start();
+      await tick();
+      t.flow.reply('Settling in');
+      t.flow.reply('Climbing');
+      t.flow.reply('What societies are there?');
+      return t;
+    };
+    let t = await card();
+    t.flow.reply('yes that is my answer');
+    assert.equal(asking(t), `Question 4 of 6: ${questions[3]}`, 'kept, on to question 4');
+    t = await card();
+    t.flow.reply('no its a question');
+    assert.equal(asking(t), `Question 3 of 6: ${questions[2]}`, 'Answer again');
+    t = await card();
+    t.flow.reply('yes I love football');
+    assert.equal(t.state()?.step, 'confirm', 'the card stays');
+    assert.ok(t.last().text.startsWith(YES_OR_NO));
+  }],
   ['A typed reply to a card, on the phone: yes and no however worded, unsure when it could be either, and anything else is no reply to it', () => {
     const expect = /** @type {[string, 'stop' | 'restart' | 'answer', string | null][]} */ ([
       ['yes please', 'stop', 'yes'], ['yes stop', 'stop', 'yes'], ['yeah go on', 'stop', 'yes'], ['yep please', 'stop', 'yes'], ['please do', 'stop', 'yes'], ['yes i do', 'stop', 'yes'], ['stop', 'stop', 'yes'],
       ['nah', 'stop', 'no'], ['not yet', 'stop', 'no'], ['no carry on', 'stop', 'no'], ['carry on', 'stop', 'no'], ['ok', 'stop', 'unsure'], ['okay', 'stop', 'unsure'], ['yes no', 'stop', 'unsure'],
       ['yes please', 'restart', 'yes'], ['go on then', 'restart', 'yes'], ['start again', 'restart', 'yes'], ['nah', 'restart', 'no'], ['actually no', 'restart', 'no'],
       ['yes', 'answer', 'yes'], ['keep it', 'answer', 'yes'], ['no', 'answer', 'no'], ['answer again', 'answer', 'no'], ['carry on', 'answer', 'unsure'],
-      ['A long walk on Sunday', 'stop', null], ['A long walk on Sunday', 'answer', null], ['yes I love football', 'answer', null]
+      ['A long walk on Sunday', 'stop', null], ['A long walk on Sunday', 'answer', null], ['yes I love football', 'answer', 'unsure'],
+      ['yes that is my answer', 'answer', 'yes'], ['no its a question', 'answer', 'no'], ['nah I’m good', 'stop', 'no']
     ]);
     for (const [words, card, want] of expect) assert.equal(cardReply(words, card), want, `${card}: ${words}`);
   }],
